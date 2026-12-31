@@ -1,0 +1,44 @@
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: evendrop
+      POSTGRES_USER: evendrop
+      POSTGRES_PASSWORD: evendrop
+    ports: ["127.0.0.1:5432:5432"]
+    volumes:
+      - ./checks:/checks:ro
+      - ./bench:/bench:ro
+    healthcheck:
+      test: pg_isready -U evendrop
+      interval: 2s
+      retries: 15
+
+  # Two copies of the server share one database.
+  app-1: &app
+    build: server
+    image: evendrop-server
+    environment:
+      DATABASE_URL: jdbc:postgresql://postgres:5432/evendrop
+      HOLD_DURATION: ${HOLD_DURATION:-5m}
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/8080 && printf 'GET /actuator/health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      interval: 2s
+      retries: 30
+
+  app-2:
+    <<: *app
+    ports: ["127.0.0.1:8081:8080"]
+
+  k6:
+    image: grafana/k6
+    profiles: [load]
+    volumes: ["./load:/load:ro"]
+    environment:
+      SERVERS: http://app-1:8080,http://app-2:8080
+    depends_on:
+      app-1: { condition: service_healthy }
+      app-2: { condition: service_healthy }

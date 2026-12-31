@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Evendrop board</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 16px system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; }
+  #board { display: grid; grid-template-columns: repeat(auto-fill, minmax(30px, 1fr)); gap: 4px; margin: 1rem 0; }
+  #board span { font-size: 11px; text-align: center; padding: 7px 0; border-radius: 4px; border: 1px solid #8886; }
+  #board .held { background: #f2b84b; color: #000; }
+  #board .sold { background: #2e7d4f; color: #fff; }
+</style>
+<h1>Evendrop board</h1>
+<p><button id="create">Create a 200-ticket drop</button> <button id="claim">Claim 2 tickets</button></p>
+<p id="counts" aria-live="polite">No drop yet.</p>
+<div id="board"></div>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const send = (url, body, headers = {}) => fetch(url, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body),
+  });
+  const current = () => new URLSearchParams(location.search).get('drop');
+
+  $('create').onclick = async () => {
+    const drop = await (await send('/api/drops', { name: 'board', ticketCount: 200 })).json();
+    history.replaceState(null, '', `?drop=${drop.id}`);
+  };
+  $('claim').onclick = () => current() &&
+    send(`/api/drops/${current()}/holds`, { quantity: 2 }, { 'X-Account-Id': crypto.randomUUID() });
+
+  async function refresh() {
+    if (current()) {
+      const res = await fetch(`/api/drops/${encodeURIComponent(current())}/tickets`);
+      const tickets = res.ok ? await res.json() : [];
+      const count = (status) => tickets.filter((t) => t.status === status).length;
+      $('counts').textContent = `${count('available')} available, ${count('held')} held, ${count('sold')} sold`;
+      $('board').replaceChildren(...tickets.map((t) => {
+        const cell = document.createElement('span');
+        cell.className = t.status;
+        cell.textContent = t.number;
+        cell.title = `Ticket ${t.number}: ${t.status}`;
+        return cell;
+      }));
+    }
+    setTimeout(refresh, 500);
+  }
+  refresh();
+</script>
+</html>
