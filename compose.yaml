@@ -39,6 +39,7 @@ services:
     volumes: ["./load:/load:ro"]
     environment:
       SERVERS: http://app-1:8080,http://app-2:8080
+      BUYERS: ${BUYERS:-5000}
     depends_on:
       app-1: { condition: service_healthy }
       app-2: { condition: service_healthy }
