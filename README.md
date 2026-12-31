@@ -10,7 +10,7 @@ All traffic in this repository is simulated.
 
 ## Run it
 
-You need Docker.
+You need Docker, with ports 5432, 8080 and 8081 free.
 
 ```sh
 docker compose up --build --wait
@@ -24,6 +24,7 @@ Two copies of the server run side by side, on ports 8080 and 8081, sharing one P
 | What | Command | Needs |
 |---|---|---|
 | 5,000 simultaneous claims on 200 tickets, 20 times | `load/rush.sh` | Docker |
+| The same with a smaller crowd, 3 times | `BUYERS=1000 load/rush.sh 3` | Docker |
 | Logic and race conditions | `cd server && ./mvnw test` | Docker, Java 25 |
 | Ticket search comparison | `bench/run.sh` | Docker |
 
