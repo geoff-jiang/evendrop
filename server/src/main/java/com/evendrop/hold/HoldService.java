@@ -15,7 +15,8 @@ import org.springframework.stereotype.Service;
 @Service
 public class HoldService {
 
-    private static final int ATTEMPTS = 5;
+    /** How long to keep trying while tickets are locked but not yet gone. */
+    private static final Duration PATIENCE = Duration.ofSeconds(3);
 
     private final HoldRepository holds;
     private final EvendropProperties properties;
@@ -26,7 +27,8 @@ public class HoldService {
     }
 
     public ClaimResult claim(UUID dropId, UUID accountId, int quantity) {
-        for (int attempt = 1; attempt <= ATTEMPTS; attempt++) {
+        long firstMiss = 0;
+        for (int attempt = 1;; attempt++) {
             Optional<Held> held = holds.tryClaim(dropId, accountId, quantity, properties.holdDuration());
             if (held.isPresent()) {
                 return held.get();
@@ -40,15 +42,19 @@ public class HoldService {
             if (available.get() < quantity) {
                 return new NotEnough(available.get());
             }
+            if (attempt == 1) {
+                firstMiss = System.nanoTime();
+            } else if (System.nanoTime() - firstMiss > PATIENCE.toNanos()) {
+                return new Busy();
+            }
             pause(attempt);
         }
-        return new Busy();
     }
 
     /** Waits a little longer each time, by a random amount so that retries do not arrive together. */
     private static void pause(int attempt) {
         try {
-            Thread.sleep(Duration.ofMillis(ThreadLocalRandom.current().nextLong(5, 20L * attempt)));
+            Thread.sleep(Duration.ofMillis(ThreadLocalRandom.current().nextLong(5, Math.min(200, 20L * attempt))));
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
