@@ -32,7 +32,7 @@ Two copies of the server run side by side, on ports 8080 and 8081, sharing one P
 
 **5,000 buyers, 200 tickets, 20 runs:** exactly 200 tickets were held in every run, the other 4,800 buyers
 were told there were none left, and [the consistency checks](checks/invariants.sql) found no problems.
-The slowest answer in any run took 1.8 seconds. The load generator, both servers and Postgres shared one
+The slowest answer took 4.4 seconds, in the first run after the servers started. The load generator, both servers and Postgres shared one
 4-CPU machine, so the timings show relative behavior, not capacity.
 
 **Where to start looking for a free ticket:** starting at a random ticket was 1 to 3% faster than starting at the
