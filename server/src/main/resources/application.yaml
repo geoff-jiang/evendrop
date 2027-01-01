@@ -1,0 +1,24 @@
+spring:
+  application:
+    name: evendrop
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/evendrop}
+    username: ${DATABASE_USER:evendrop}
+    password: ${DATABASE_PASSWORD:evendrop}
+    hikari:
+      # The real limit on how many claims run at once per server.
+      # Everything beyond this waits for a free connection.
+      maximum-pool-size: ${DATABASE_POOL_SIZE:20}
+
+evendrop:
+  hold-duration: ${HOLD_DURATION:5m}
+  expiry-interval: 1s
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
