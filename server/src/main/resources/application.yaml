@@ -3,7 +3,9 @@ spring:
     name: evendrop
   threads:
     virtual:
-      enabled: true
+      # Under a burst right after startup, virtual threads could all block on class loading from the
+      # packaged jar, which froze the server for good.
+      enabled: false
   datasource:
     url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/evendrop}
     username: ${DATABASE_USER:evendrop}
@@ -16,6 +18,16 @@ spring:
 evendrop:
   hold-duration: ${HOLD_DURATION:5m}
   expiry-interval: 1s
+  worker:
+    enabled: ${WORKER_ENABLED:false}
+  queue:
+    url: ${PAYMENT_QUEUE_URL:http://localhost:9324/000000000000/payment-events}
+    endpoint: ${SQS_ENDPOINT:}
+  stripe:
+    api-key: ${STRIPE_API_KEY:}
+    api-base: ${STRIPE_API_BASE:https://api.stripe.com}
+    webhook-secret: ${STRIPE_WEBHOOK_SECRET:}
+    currency: usd
 
 management:
   endpoints:

@@ -8,28 +8,18 @@ import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 
+import com.evendrop.TestServices;
 import com.evendrop.drop.DropRepository;
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
-import org.springframework.context.annotation.Bean;
-import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.springframework.context.annotation.Import;
 
 /** An account may have at most two tickets per drop, counting both held and sold. */
+@Import(TestServices.class)
 @SpringBootTest(properties = "spring.datasource.hikari.maximum-pool-size=50")
 class AccountLimitTests {
-
-    @TestConfiguration
-    static class Database {
-        @Bean
-        @ServiceConnection
-        PostgreSQLContainer postgres() {
-            return new PostgreSQLContainer("postgres:18-alpine");
-        }
-    }
 
     @Autowired DropRepository drops;
     @Autowired HoldService service;

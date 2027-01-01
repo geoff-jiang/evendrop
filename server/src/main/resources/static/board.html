@@ -12,7 +12,8 @@
   #board .sold { background: #2e7d4f; color: #fff; }
 </style>
 <h1>Evendrop board</h1>
-<p><button id="create">Create a 200-ticket drop</button> <button id="claim">Claim 2 tickets</button></p>
+<p><button id="create">Create a 200-ticket drop</button> <button id="claim">Claim 2 tickets</button> <button id="pay">Pay for my last claim</button></p>
+<p id="message" role="status"></p>
 <p id="counts" aria-live="polite">No drop yet.</p>
 <div id="board"></div>
 <script>
@@ -26,8 +27,25 @@
     const drop = await (await send('/api/drops', { name: 'board', ticketCount: 200 })).json();
     history.replaceState(null, '', `?drop=${drop.id}`);
   };
-  $('claim').onclick = () => current() &&
-    send(`/api/drops/${current()}/holds`, { quantity: 2 }, { 'X-Account-Id': crypto.randomUUID() });
+  let last;
+  $('claim').onclick = async () => {
+    if (!current()) return;
+    const headers = { 'X-Account-Id': crypto.randomUUID() };
+    const res = await send(`/api/drops/${current()}/holds`, { quantity: 2 }, headers);
+    if (res.ok) last = { ...await res.json(), headers };
+    $('message').textContent = res.ok ? `You hold tickets ${last.ticketNumbers.join(' and ')}.` : 'No tickets left to claim.';
+  };
+  $('pay').onclick = async () => {
+    if (!last) return;
+    const res = await send(`/api/holds/${last.holdId}/payment`, {}, last.headers);
+    if (!res.ok) return $('message').textContent = 'That claim has ended.';
+    const { intentId } = await res.json();
+    // Approve the payment with the local stand-in for Stripe.
+    const approved = await fetch(`http://localhost:12111/v1/payment_intents/${intentId}/confirm`, { method: 'POST' })
+      .catch(() => ({}));
+    $('message').textContent = approved.ok ? `Payment approved for tickets ${last.ticketNumbers.join(' and ')}.`
+      : `Approve ${intentId} with the Stripe CLI to finish.`;
+  };
 
   async function refresh() {
     if (current()) {

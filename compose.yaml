@@ -14,16 +14,42 @@ services:
       interval: 2s
       retries: 15
 
+  # Stands in for Amazon SQS.
+  sqs:
+    image: softwaremill/elasticmq-native:1.7.1
+    volumes: ["./local/elasticmq.conf:/opt/elasticmq.conf:ro"]
+
+  # Stands in for Stripe unless .env points the servers at the real sandbox.
+  fake-stripe:
+    image: eclipse-temurin:25-jdk
+    command: java /src/com/evendrop/fake/FakeStripe.java
+    volumes: ["./server/src/test/java:/src:ro"]
+    environment:
+      WEBHOOK_URLS: http://app-1:8080/api/stripe/events,http://app-2:8080/api/stripe/events
+      WEBHOOK_SECRET: whsec_local
+      DELIVERIES: ${DELIVERIES:-3}
+    ports: ["127.0.0.1:12111:12111"]
+
   # Two copies of the server share one database.
   app-1: &app
     build: server
     image: evendrop-server
-    environment:
+    environment: &app-environment
       DATABASE_URL: jdbc:postgresql://postgres:5432/evendrop
       HOLD_DURATION: ${HOLD_DURATION:-5m}
+      SQS_ENDPOINT: http://sqs:9324
+      PAYMENT_QUEUE_URL: http://sqs:9324/000000000000/payment-events
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: local
+      AWS_SECRET_ACCESS_KEY: local
+      STRIPE_API_KEY: ${STRIPE_API_KEY:-sk_test_fake}
+      STRIPE_API_BASE: ${STRIPE_API_BASE:-http://fake-stripe:12111}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-whsec_local}
     ports: ["127.0.0.1:8080:8080"]
     depends_on:
       postgres: { condition: service_healthy }
+      sqs: { condition: service_started }
+      fake-stripe: { condition: service_started }
     healthcheck:
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/8080 && printf 'GET /actuator/health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
       interval: 2s
@@ -32,6 +58,14 @@ services:
   app-2:
     <<: *app
     ports: ["127.0.0.1:8081:8080"]
+
+  # The same program, but this copy also handles payment events.
+  worker:
+    <<: *app
+    environment:
+      <<: *app-environment
+      WORKER_ENABLED: "true"
+    ports: []
 
   k6:
     image: grafana/k6
