@@ -96,7 +96,7 @@ class HoldTests {
     void anUnpaidHoldGoesBackOnSale() {
         UUID drop = drops.create("expiry", 1);
         UUID account = UUID.randomUUID();
-        Held held = holds.tryClaim(drop, account, 1, Duration.ofMillis(200)).orElseThrow();
+        Held held = hold(drop, account, Duration.ofMillis(200));
 
         await().atMost(Duration.ofSeconds(10))
                 .until(() -> holds.countAvailable(drop).orElseThrow() == 1);
@@ -108,16 +108,18 @@ class HoldTests {
     @Test
     void confirmingAndExpiringAtTheSameMomentHasOneWinner() throws Exception {
         UUID drop = drops.create("race", 200);
-        UUID account = UUID.randomUUID();
+        List<UUID> accounts = new ArrayList<>();
         List<Held> all = new ArrayList<>();
         for (int i = 0; i < 200; i++) {
-            all.add(holds.tryClaim(drop, account, 1, Duration.ofMillis(1_500)).orElseThrow());
+            accounts.add(UUID.randomUUID());
+            all.add(hold(drop, accounts.get(i), Duration.ofMillis(1_500)));
         }
         // Confirmations land from 100 ms before to 100 ms after each hold's own deadline,
         // while the expiry job runs flat out.
         List<Callable<Boolean>> work = new ArrayList<>();
         for (int i = 0; i < all.size(); i++) {
             Held held = all.get(i);
+            UUID account = accounts.get(i);
             long offset = i - 100;
             work.add(() -> {
                 long wait = held.expiresAt().toEpochMilli() + offset - System.currentTimeMillis();
@@ -141,7 +143,7 @@ class HoldTests {
     @Test
     void someoneElsesHoldCannotBeConfirmed() {
         UUID drop = drops.create("not yours", 1);
-        Held held = holds.tryClaim(drop, UUID.randomUUID(), 1, LONG).orElseThrow();
+        Held held = hold(drop, UUID.randomUUID(), LONG);
 
         assertThat(holds.confirm(held.holdId(), UUID.randomUUID())).isFalse();
     }
@@ -149,6 +151,10 @@ class HoldTests {
     @Test
     void claimingFromAMissingDropSaysSo() {
         assertThat(service.claim(UUID.randomUUID(), UUID.randomUUID(), 1)).isInstanceOf(NoSuchDrop.class);
+    }
+
+    private Held hold(UUID drop, UUID account, Duration duration) {
+        return (Held) holds.tryClaim(drop, account, 1, duration).orElseThrow();
     }
 
     private static <T> List<T> allAtOnce(int count, Callable<T> task) throws Exception {

@@ -17,4 +17,9 @@ union all
 select 'hold does not have the tickets it promised', h.id::text
 from holds h left join tickets t on t.hold_id = h.id
 group by h.id, h.status, h.quantity
-having count(t.id) <> case when h.status = 'expired' then 0 else h.quantity end;
+having count(t.id) <> case when h.status = 'expired' then 0 else h.quantity end
+
+union all
+select 'account has more than two tickets in a drop', account_id::text
+from holds where status <> 'expired'
+group by drop_id, account_id having sum(quantity) > 2;

@@ -5,6 +5,7 @@ import java.util.UUID;
 
 import com.evendrop.hold.ClaimResult.Busy;
 import com.evendrop.hold.ClaimResult.Held;
+import com.evendrop.hold.ClaimResult.LimitReached;
 import com.evendrop.hold.ClaimResult.NoSuchDrop;
 import com.evendrop.hold.ClaimResult.NotEnough;
 import com.evendrop.hold.HoldRepository.HoldView;
@@ -48,6 +49,8 @@ class HoldController {
             case Held held -> ResponseEntity.status(HttpStatus.CREATED).body(held);
             case NotEnough(int available) -> ResponseEntity.status(HttpStatus.CONFLICT)
                     .body(Map.of("error", "not_enough_tickets", "available", available));
+            case LimitReached(int owned) -> ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(Map.of("error", "limit_reached", "owned", owned));
             case Busy() -> ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                     .header("Retry-After", "1")
                     .body(Map.of("error", "busy"));

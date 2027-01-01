@@ -7,7 +7,6 @@ import java.util.concurrent.ThreadLocalRandom;
 
 import com.evendrop.EvendropProperties;
 import com.evendrop.hold.ClaimResult.Busy;
-import com.evendrop.hold.ClaimResult.Held;
 import com.evendrop.hold.ClaimResult.NoSuchDrop;
 import com.evendrop.hold.ClaimResult.NotEnough;
 import org.springframework.stereotype.Service;
@@ -29,9 +28,9 @@ public class HoldService {
     public ClaimResult claim(UUID dropId, UUID accountId, int quantity) {
         long firstMiss = 0;
         for (int attempt = 1;; attempt++) {
-            Optional<Held> held = holds.tryClaim(dropId, accountId, quantity, properties.holdDuration());
-            if (held.isPresent()) {
-                return held.get();
+            Optional<ClaimResult> result = holds.tryClaim(dropId, accountId, quantity, properties.holdDuration());
+            if (result.isPresent()) {
+                return result.get();
             }
             // Coming up short means either "sold out" or "locked by someone who may yet back out".
             // Only the first is final, so look before telling the buyer there is nothing left.

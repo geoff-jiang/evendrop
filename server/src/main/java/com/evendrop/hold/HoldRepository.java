@@ -8,6 +8,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import com.evendrop.hold.ClaimResult.Held;
+import com.evendrop.hold.ClaimResult.LimitReached;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,15 +23,33 @@ public class HoldRepository {
     private record LockedTicket(long id, int number) {
     }
 
+    private static final int MAX_PER_ACCOUNT = 2;
+
     private final JdbcClient jdbc;
 
     HoldRepository(JdbcClient jdbc) {
         this.jdbc = jdbc;
     }
 
-    /** Holds exactly {@code quantity} tickets, or changes nothing and returns empty. */
+    /** Holds exactly {@code quantity} tickets, or changes nothing. Empty means too few were free and unlocked. */
     @Transactional
-    public Optional<Held> tryClaim(UUID dropId, UUID accountId, int quantity, Duration duration) {
+    public Optional<ClaimResult> tryClaim(UUID dropId, UUID accountId, int quantity, Duration duration) {
+        // One claim at a time per account and drop. Without this, claims sent together would all
+        // count the same total before any of them had added to it.
+        jdbc.sql("select pg_advisory_xact_lock(hashtextextended(:key, 0))")
+                .param("key", dropId + ":" + accountId)
+                .query(rs -> { });
+        int owned = jdbc.sql("""
+                select coalesce(sum(quantity), 0) from holds
+                where drop_id = :drop and account_id = :account and status <> 'expired'
+                """)
+                .param("drop", dropId).param("account", accountId)
+                .query(Integer.class)
+                .single();
+        if (owned + quantity > MAX_PER_ACCOUNT) {
+            return Optional.of(new LimitReached(owned));
+        }
+
         // SKIP LOCKED steps over tickets another claim is taking right now, so nobody waits.
         // The locks last until this transaction ends.
         List<LockedTicket> tickets = jdbc.sql("""

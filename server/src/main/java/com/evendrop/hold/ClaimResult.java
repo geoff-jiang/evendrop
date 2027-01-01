@@ -14,6 +14,10 @@ public sealed interface ClaimResult {
     record NotEnough(int available) implements ClaimResult {
     }
 
+    /** This would take the account over its limit for the drop. */
+    record LimitReached(int owned) implements ClaimResult {
+    }
+
     /** Tickets exist, but other buyers kept them locked through every attempt. */
     record Busy() implements ClaimResult {
     }

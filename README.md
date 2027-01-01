@@ -32,7 +32,7 @@ Two copies of the server run side by side, on ports 8080 and 8081, sharing one P
 
 **5,000 buyers, 200 tickets, 20 runs:** exactly 200 tickets were held in every run, the other 4,800 buyers
 were told there were none left, and [the consistency checks](checks/invariants.sql) found no problems.
-The slowest answer took 4.4 seconds, in the first run after the servers started. The load generator, both servers and Postgres shared one
+The slowest answer took 4.2 seconds, in the first run after the servers started. The load generator, both servers and Postgres shared one
 4-CPU machine, so the timings show relative behavior, not capacity.
 
 **Where to start looking for a free ticket:** starting at a random ticket was 1 to 3% faster than starting at the
@@ -42,14 +42,13 @@ first one, once warmed up, with 40 connections. That is too small to matter here
 
 Every ticket is a row in Postgres. A claim runs one transaction that:
 
-1. finds free tickets and locks them, stepping over any that another claim has locked (`FOR UPDATE SKIP LOCKED`);
-2. creates a hold with a deadline five minutes away;
-3. marks the tickets as held.
+1. takes a lock for this account and drop, and refuses if the account would end up with more than two tickets;
+2. finds free tickets and locks them, stepping over any that another claim has locked (`FOR UPDATE SKIP LOCKED`);
+3. creates a hold with a deadline five minutes away;
+4. marks the tickets as held.
 
 If it can't get every ticket it asked for, it changes nothing. A job on each server puts tickets from overdue holds
 back on sale every second. Confirming and expiring update the same hold row, so only one of them can win.
-
-Not there yet: the two-ticket limit applies to each claim, not to the account's total.
 
 The code is in [`HoldRepository`](server/src/main/java/com/evendrop/hold/HoldRepository.java).
 
@@ -61,6 +60,6 @@ Send an `X-Account-Id` header with any UUID. It stands in for sign-in for now.
 |---|---|
 | `POST /api/drops` `{"name": "...", "ticketCount": 200}` | Creates a drop |
 | `GET /api/drops/{id}` | Available, held and sold counts |
-| `POST /api/drops/{id}/holds` `{"quantity": 2}` | `201` with ticket numbers and a deadline, `409` if there aren't enough, `503` if it's worth retrying |
+| `POST /api/drops/{id}/holds` `{"quantity": 2}` | `201` with ticket numbers and a deadline, `409` if there aren't enough or you'd pass two in total, `503` if it's worth retrying |
 | `GET /api/holds/{id}` | One of your holds |
 | `POST /api/holds/{id}/confirm` | Completes the sale without payment, until checkout exists |
