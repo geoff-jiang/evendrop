@@ -126,6 +126,25 @@ public class HoldRepository {
         return due;
     }
 
+    /** Gives the tickets back early. Empty if the hold has already ended or belongs to someone else. */
+    @Transactional
+    public Optional<ExpiredHold> cancel(UUID holdId, UUID accountId) {
+        Optional<ExpiredHold> ended = jdbc.sql("""
+                update holds set status = 'expired'
+                where id = :id and account_id = :account and status = 'active'
+                returning id, payment_intent_id
+                """)
+                .param("id", holdId).param("account", accountId)
+                .query(ExpiredHold.class)
+                .optional();
+        if (ended.isPresent()) {
+            jdbc.sql("update tickets set status = 'available', hold_id = null where hold_id = :id")
+                    .param("id", holdId)
+                    .update();
+        }
+        return ended;
+    }
+
     public Optional<HoldView> find(UUID holdId, UUID accountId) {
         return jdbc.sql("""
                 select id, drop_id, quantity, status, expires_at from holds

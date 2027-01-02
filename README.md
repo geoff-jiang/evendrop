@@ -86,5 +86,6 @@ Send an `X-Account-Id` header with any UUID. It stands in for sign-in for now.
 | `GET /api/drops/{id}` | Available, held and sold counts |
 | `POST /api/drops/{id}/holds` `{"quantity": 2}` | `201` with ticket numbers and a deadline, `409` if there aren't enough or you'd pass two in total, `503` if it's worth retrying |
 | `GET /api/holds/{id}` | One of your holds |
+| `DELETE /api/holds/{id}` | Gives the tickets back early, `409` if the hold has ended or is being paid |
 | `POST /api/holds/{id}/payment` | Starts the payment and returns its `intentId` and `clientSecret`, `409` if the hold has ended |
 | `POST /api/stripe/events` | Receives events from Stripe |
