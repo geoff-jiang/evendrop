@@ -63,12 +63,4 @@ class HoldController {
         return holds.find(holdId, accountId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
-
-    /** Completes a sale without payment. Checkout will replace this. */
-    @PostMapping("/holds/{holdId}/confirm")
-    ResponseEntity<?> confirm(@PathVariable UUID holdId, @RequestHeader(ACCOUNT) UUID accountId) {
-        return holds.confirm(holdId, accountId)
-                ? ResponseEntity.ok(get(holdId, accountId))
-                : ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", "hold_not_active"));
-    }
 }

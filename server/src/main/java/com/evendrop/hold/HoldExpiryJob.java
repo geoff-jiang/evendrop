@@ -1,5 +1,11 @@
 package com.evendrop.hold;
 
+import java.util.List;
+import java.util.Objects;
+
+import com.evendrop.hold.HoldRepository.ExpiredHold;
+import com.evendrop.payment.PaymentMessage;
+import com.evendrop.payment.PaymentQueue;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -12,19 +18,24 @@ class HoldExpiryJob {
     private static final int BATCH_SIZE = 100;
 
     private final HoldRepository holds;
+    private final PaymentQueue queue;
 
-    HoldExpiryJob(HoldRepository holds) {
+    HoldExpiryJob(HoldRepository holds, PaymentQueue queue) {
         this.holds = holds;
+        this.queue = queue;
     }
 
     @Scheduled(fixedDelayString = "${evendrop.expiry-interval}")
     void expireOverdueHolds() {
-        int expired;
+        List<ExpiredHold> expired;
         do {
             expired = holds.expireDue(BATCH_SIZE);
-            if (expired > 0) {
-                log.info("Released {} overdue holds", expired);
+            if (!expired.isEmpty()) {
+                log.info("Released {} overdue holds", expired.size());
             }
-        } while (expired == BATCH_SIZE);
+            // Ask the worker to close any payment that was started, so it can't go through later.
+            expired.stream().map(ExpiredHold::paymentIntentId).filter(Objects::nonNull)
+                    .forEach(intentId -> queue.send(new PaymentMessage(intentId, false)));
+        } while (expired.size() == BATCH_SIZE);
     }
 }

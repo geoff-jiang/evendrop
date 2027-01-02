@@ -41,7 +41,7 @@ public class HoldRepository {
                 .query(rs -> { });
         int owned = jdbc.sql("""
                 select coalesce(sum(quantity), 0) from holds
-                where drop_id = :drop and account_id = :account and status <> 'expired'
+                where drop_id = :drop and account_id = :account and status not in ('expired', 'failed')
                 """)
                 .param("drop", dropId).param("account", accountId)
                 .query(Integer.class)
@@ -97,31 +97,15 @@ public class HoldRepository {
                 .optional();
     }
 
-    /**
-     * Turns an active hold into a sale. Confirming and expiring both update the same hold row,
-     * so whichever gets there first wins and the other finds the hold no longer active.
-     */
-    @Transactional
-    public boolean confirm(UUID holdId, UUID accountId) {
-        // clock_timestamp() is the time now; now() would be the time this transaction started.
-        int updated = jdbc.sql("""
-                update holds set status = 'confirmed'
-                where id = :id and account_id = :account
-                  and status = 'active' and expires_at > clock_timestamp()
-                """)
-                .param("id", holdId).param("account", accountId)
-                .update();
-        if (updated == 0) {
-            return false;
-        }
-        jdbc.sql("update tickets set status = 'sold' where hold_id = :id").param("id", holdId).update();
-        return true;
+    /** A hold that just ended. {@code paymentIntentId} is null if the buyer never started to pay. */
+    public record ExpiredHold(UUID id, String paymentIntentId) {
     }
 
     /** Puts tickets from overdue holds back on sale. Safe to run on several servers at once. */
     @Transactional
-    public int expireDue(int batchSize) {
-        List<UUID> due = jdbc.sql("""
+    public List<ExpiredHold> expireDue(int batchSize) {
+        // clock_timestamp() is the time now; now() would be the time this transaction started.
+        List<ExpiredHold> due = jdbc.sql("""
                 update holds set status = 'expired'
                 where id in (
                     select id from holds
@@ -129,17 +113,17 @@ public class HoldRepository {
                     order by expires_at
                     limit :batch
                     for update skip locked)
-                returning id
+                returning id, payment_intent_id
                 """)
                 .param("batch", batchSize)
-                .query(UUID.class)
+                .query(ExpiredHold.class)
                 .list();
         if (!due.isEmpty()) {
             jdbc.sql("update tickets set status = 'available', hold_id = null where hold_id in (:ids)")
-                    .param("ids", due)
+                    .param("ids", due.stream().map(ExpiredHold::id).toList())
                     .update();
         }
-        return due.size();
+        return due;
     }
 
     public Optional<HoldView> find(UUID holdId, UUID accountId) {
