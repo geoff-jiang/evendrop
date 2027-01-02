@@ -4,13 +4,13 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.evendrop.account.SignedIn;
 import com.evendrop.payment.PaymentGateway.Payment;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -26,7 +26,7 @@ class PaymentController {
 
     /** Starts the payment for a hold. The buyer then approves it directly with Stripe. */
     @PostMapping("/api/holds/{holdId}/payment")
-    ResponseEntity<?> start(@PathVariable UUID holdId, @RequestHeader("X-Account-Id") UUID accountId) {
+    ResponseEntity<?> start(@PathVariable UUID holdId, @SignedIn UUID accountId) {
         Optional<Long> amount = payments.amountDue(holdId, accountId);
         if (amount.isPresent()) {
             Payment payment = gateway.create(holdId, amount.get());

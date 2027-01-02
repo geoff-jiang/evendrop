@@ -9,8 +9,18 @@ services:
     volumes:
       - ./checks:/checks:ro
       - ./bench:/bench:ro
+      - ./load:/load:ro
     healthcheck:
       test: pg_isready -U evendrop
+      interval: 2s
+      retries: 15
+
+  # Holds only copies, so it doesn't save anything to disk.
+  redis:
+    image: redis:8-alpine
+    command: redis-server --save "" --appendonly no
+    healthcheck:
+      test: redis-cli ping
       interval: 2s
       retries: 15
 
@@ -30,13 +40,25 @@ services:
       DELIVERIES: ${DELIVERIES:-3}
     ports: ["127.0.0.1:12111:12111"]
 
+  # Stands in for drand, for load tests and for working offline. Use it with
+  # DRAND_URLS=http://fake-drand:12112 and --profile offline.
+  fake-drand:
+    image: eclipse-temurin:25-jdk
+    profiles: [offline]
+    command: java /src/com/evendrop/fake/FakeDrand.java
+    volumes: ["./server/src/test/java:/src:ro"]
+
   # Two copies of the server share one database.
   app-1: &app
     build: server
     image: evendrop-server
     environment: &app-environment
       DATABASE_URL: jdbc:postgresql://postgres:5432/evendrop
+      REDIS_URL: redis://redis:6379
       HOLD_DURATION: ${HOLD_DURATION:-5m}
+      TURN_DURATION: ${TURN_DURATION:-2m}
+      RATE_LIMIT_ADDRESS: ${RATE_LIMIT_ADDRESS:-100}
+      DRAND_URLS: ${DRAND_URLS:-https://api.drand.sh,https://drand.cloudflare.com}
       SQS_ENDPOINT: http://sqs:9324
       PAYMENT_QUEUE_URL: http://sqs:9324/000000000000/payment-events
       AWS_REGION: us-east-1
@@ -48,6 +70,7 @@ services:
     ports: ["127.0.0.1:8080:8080"]
     depends_on:
       postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
       sqs: { condition: service_started }
       fake-stripe: { condition: service_started }
     healthcheck:
@@ -74,6 +97,7 @@ services:
     environment:
       SERVERS: http://app-1:8080,http://app-2:8080
       BUYERS: ${BUYERS:-5000}
+      DROP: ${DROP:-}
     depends_on:
       app-1: { condition: service_healthy }
       app-2: { condition: service_healthy }

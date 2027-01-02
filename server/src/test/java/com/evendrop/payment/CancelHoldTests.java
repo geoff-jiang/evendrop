@@ -15,6 +15,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
+import com.evendrop.TestAccounts;
 import com.evendrop.TestServices;
 import com.evendrop.fake.FakeStripe;
 import com.evendrop.drop.DropRepository;
@@ -42,6 +43,7 @@ class CancelHoldTests {
     @LocalServerPort int port;
     @Autowired DropRepository drops;
     @Autowired HoldRepository holds;
+    @Autowired TestAccounts accounts;
     @Autowired FakeStripe stripe;
     @Autowired JdbcClient jdbc;
 
@@ -138,7 +140,7 @@ class CancelHoldTests {
 
     private String startPayment(Buyer buyer) {
         return app.post().uri("/api/holds/{id}/payment", buyer.hold())
-                .header("X-Account-Id", buyer.account().toString())
+                .header("Cookie", accounts.cookie(buyer.account()))
                 .retrieve().body(PaymentGateway.Payment.class).intentId();
     }
 
@@ -152,7 +154,7 @@ class CancelHoldTests {
 
     private int cancel(UUID hold, UUID account) {
         return app.delete().uri("/api/holds/{id}", hold)
-                .header("X-Account-Id", account.toString())
+                .header("Cookie", accounts.cookie(account))
                 .exchange((request, response) -> response.getStatusCode().value());
     }
 }

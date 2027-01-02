@@ -30,17 +30,16 @@ const json = { 'Content-Type': 'application/json' };
 
 export function setup() {
   const body = JSON.stringify({ name: 'rush', ticketCount: tickets });
-  const drop = http.post(`${servers[0]}/api/drops`, body, { headers: json }).json();
+  const drop = http.post(`${servers[0]}/api/drops`, body, { headers: { ...json, Cookie: 'session=load-test-1' } }).json();
   console.log(`drop ${drop.id}`);
   return { id: drop.id };
 }
 
 export default function (drop) {
-  const account = `00000000-0000-4000-8000-${String(__VU).padStart(12, '0')}`;
   const res = http.post(
     `${servers[__VU % servers.length]}/api/drops/${drop.id}/holds`,
     JSON.stringify({ quantity: 1 }),
-    { headers: { ...json, 'X-Account-Id': account }, timeout: '60s' },
+    { headers: { ...json, Cookie: `session=load-test-${__VU}` }, timeout: '60s' },
   );
   if (res.status === 201) held.add(1);
   else if (res.status === 409) refused.add(1);

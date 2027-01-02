@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 runs=${1:-20}
-docker compose up -d --wait app-1 app-2
+. load/prepare.sh
 for i in $(seq "$runs"); do
   docker compose run --rm -T k6 run --quiet /load/rush.js > /tmp/evendrop-rush.log 2>&1 || {
     cat /tmp/evendrop-rush.log; echo "run $i: FAILED"; exit 1; }
