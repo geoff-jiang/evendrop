@@ -9,6 +9,7 @@ import java.util.UUID;
 
 import com.evendrop.hold.ClaimResult.Held;
 import com.evendrop.hold.ClaimResult.LimitReached;
+import com.evendrop.hold.ClaimResult.NotYourTurn;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -50,6 +51,14 @@ public class HoldRepository {
             return Optional.of(new LimitReached(owned));
         }
 
+        boolean waitingRoom = jdbc.sql("select opens_at is not null from drops where id = :drop")
+                .param("drop", dropId)
+                .query(Boolean.class)
+                .optional().orElse(false);
+        if (waitingRoom && !hasTurn(dropId, accountId, quantity)) {
+            return Optional.of(new NotYourTurn());
+        }
+
         // SKIP LOCKED steps over tickets another claim is taking right now, so nobody waits.
         // The locks last until this transaction ends.
         List<LockedTicket> tickets = jdbc.sql("""
@@ -83,7 +92,26 @@ public class HoldRepository {
                 .param("hold", holdId)
                 .param("ids", tickets.stream().map(LockedTicket::id).toList())
                 .update();
+        if (waitingRoom) {
+            // The turn is used up. If it had tickets left over, they go to the next person in line.
+            jdbc.sql("update entries set status = 'claimed', reserved = 0 where drop_id = :drop and account_id = :account")
+                    .param("drop", dropId).param("account", accountId)
+                    .update();
+        }
         return Optional.of(new Held(holdId, tickets.stream().map(LockedTicket::number).toList(), expiresAt));
+    }
+
+    /** Locks the turn, so it can't be declared missed while its owner is claiming. */
+    private boolean hasTurn(UUID dropId, UUID accountId, int quantity) {
+        return jdbc.sql("""
+                select 1 from entries
+                where drop_id = :drop and account_id = :account
+                  and status = 'open' and reserved >= :quantity and turn_ends_at > clock_timestamp()
+                for update
+                """)
+                .param("drop", dropId).param("account", accountId).param("quantity", quantity)
+                .query(Integer.class)
+                .optional().isPresent();
     }
 
     /** Tickets not yet committed to anyone, or empty if the drop does not exist. */

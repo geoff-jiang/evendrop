@@ -6,6 +6,10 @@ spring:
       # Under a burst right after startup, virtual threads could all block on class loading from the
       # packaged jar, which froze the server for good.
       enabled: false
+  task:
+    scheduling:
+      pool:
+        size: 4 # so a slow answer from drand doesn't hold up expiry and turns
   datasource:
     url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/evendrop}
     username: ${DATABASE_USER:evendrop}
@@ -14,10 +18,26 @@ spring:
       # The real limit on how many claims run at once per server.
       # Everything beyond this waits for a free connection.
       maximum-pool-size: ${DATABASE_POOL_SIZE:20}
+  data:
+    redis:
+      url: ${REDIS_URL:redis://localhost:6379}
+      timeout: 500ms
+      connect-timeout: 500ms
 
 evendrop:
   hold-duration: ${HOLD_DURATION:5m}
   expiry-interval: 1s
+  waiting-room:
+    turn-duration: ${TURN_DURATION:2m}
+    # The draw waits for a public random number from at least this long after entries close.
+    draw-delay: 5s
+    drand-urls: ${DRAND_URLS:https://api.drand.sh,https://drand.cloudflare.com}
+  rate-limit:
+    # Requests per second. Short bursts of twice this are fine.
+    per-account: ${RATE_LIMIT_ACCOUNT:10}
+    per-address: ${RATE_LIMIT_ADDRESS:100}
+    # Hashing a password is slow on purpose, so guessing gets a tighter limit.
+    sign-in-per-address: ${RATE_LIMIT_SIGN_IN:2}
   worker:
     enabled: ${WORKER_ENABLED:false}
   queue:

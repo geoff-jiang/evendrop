@@ -15,6 +15,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
+import com.evendrop.TestAccounts;
 import com.evendrop.TestServices;
 import com.evendrop.drop.DropRepository;
 import com.evendrop.fake.FakeStripe;
@@ -47,6 +48,7 @@ class PaymentTests {
     @Autowired HoldRepository holds;
     @Autowired PaymentRepository payments;
     @Autowired PaymentProcessor processor;
+    @Autowired TestAccounts accounts;
     @Autowired FakeStripe stripe;
     @Autowired JdbcClient jdbc;
 
@@ -168,7 +170,7 @@ class PaymentTests {
         UUID hold = hold(drop, UUID.randomUUID(), LONG).holdId();
 
         HttpStatusCode status = app.post().uri("/api/holds/{id}/payment", hold)
-                .header("X-Account-Id", UUID.randomUUID().toString())
+                .header("Cookie", accounts.cookie(UUID.randomUUID()))
                 .exchange((request, response) -> response.getStatusCode());
 
         assertThat(status.value()).isEqualTo(409);
@@ -212,7 +214,7 @@ class PaymentTests {
 
     private PaymentGateway.Payment startPayment(UUID hold, UUID account) {
         return app.post().uri("/api/holds/{id}/payment", hold)
-                .header("X-Account-Id", account.toString())
+                .header("Cookie", accounts.cookie(account))
                 .retrieve().body(PaymentGateway.Payment.class);
     }
 

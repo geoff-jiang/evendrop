@@ -22,13 +22,13 @@ const json = { 'Content-Type': 'application/json' };
 
 export function setup() {
   const body = JSON.stringify({ name: 'checkout', ticketCount: tickets });
-  const drop = http.post(`${servers[0]}/api/drops`, body, { headers: json }).json();
+  const drop = http.post(`${servers[0]}/api/drops`, body, { headers: { ...json, Cookie: 'session=load-test-1' } }).json();
   return { id: drop.id, charges: http.get(`${stripe}/stats`).json('charges') };
 }
 
 export default function (drop) {
   const server = servers[__VU % servers.length];
-  const headers = { ...json, 'X-Account-Id': `00000000-0000-4000-8000-${String(__VU).padStart(12, '0')}` };
+  const headers = { ...json, Cookie: `session=load-test-${__VU}` };
   const hold = http.post(`${server}/api/drops/${drop.id}/holds`, JSON.stringify({ quantity: 1 }), { headers });
   if (!check(hold, { 'ticket held': (r) => r.status === 201 })) return;
   const holdId = hold.json('holdId');

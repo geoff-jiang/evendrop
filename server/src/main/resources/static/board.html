@@ -12,43 +12,85 @@
   #board .sold { background: #2e7d4f; color: #fff; }
 </style>
 <h1>Evendrop board</h1>
-<p><button id="create">Create a 200-ticket drop</button> <button id="claim">Claim 2 tickets</button> <button id="pay">Pay for my last claim</button></p>
+<p><button id="open">New drop, open now</button> <button id="wait">New drop, opens in 30 seconds</button></p>
+<p><button id="join">Join the queue</button> <button id="claim">Claim tickets</button> <button id="pay">Pay</button> <button id="cancel">Cancel</button> <button id="next">Become a new buyer</button></p>
+<p id="place" aria-live="polite"></p>
 <p id="message" role="status"></p>
 <p id="counts" aria-live="polite">No drop yet.</p>
 <div id="board"></div>
 <script>
   const $ = (id) => document.getElementById(id);
-  const send = (url, body, headers = {}) => fetch(url, {
-    method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body),
+  const send = (url, body, method = 'POST') => fetch(url, {
+    method, headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body),
   });
+  const say = (text) => $('message').textContent = text;
   const current = () => new URLSearchParams(location.search).get('drop');
+  let entry, last;
 
-  $('create').onclick = async () => {
-    const drop = await (await send('/api/drops', { name: 'board', ticketCount: 200 })).json();
-    history.replaceState(null, '', `?drop=${drop.id}`);
+  // Signs up a throwaway account. The browser keeps its session in a cookie.
+  async function newBuyer() {
+    const name = crypto.randomUUID();
+    await send('/api/accounts', { email: `${name}@example.com`, password: name });
+    entry = last = undefined;
+    say('You are a new buyer.');
+  }
+  async function create(opensAt) {
+    const res = await send('/api/drops', { name: 'board', ticketCount: 200, opensAt });
+    if (!res.ok) return say('That did not work. Try again in a moment.');
+    history.replaceState(null, '', `?drop=${(await res.json()).id}`);
+    entry = last = undefined;
+    say('');
+  }
+  $('open').onclick = () => create();
+  $('wait').onclick = () => create(new Date(Date.now() + 30_000).toISOString());
+  $('next').onclick = newBuyer;
+  $('join').onclick = async () => {
+    const res = await send(`/api/drops/${current()}/entry`);
+    say(res.ok ? 'You are in the queue.' : 'This drop has no queue.');
   };
-  let last;
   $('claim').onclick = async () => {
-    if (!current()) return;
-    const headers = { 'X-Account-Id': crypto.randomUUID() };
-    const res = await send(`/api/drops/${current()}/holds`, { quantity: 2 }, headers);
-    if (res.ok) last = { ...await res.json(), headers };
-    $('message').textContent = res.ok ? `You hold tickets ${last.ticketNumbers.join(' and ')}.` : 'No tickets left to claim.';
+    const res = await send(`/api/drops/${current()}/holds`, { quantity: entry?.maxTickets ?? 2 });
+    const body = await res.json().catch(() => ({}));
+    if (res.ok) last = body;
+    say(res.ok ? `You hold ${last.ticketNumbers.join(' and ')}.` : {
+      limit_reached: 'You already have your two tickets.',
+      not_your_turn: 'It is not your turn.',
+      not_enough_tickets: 'No tickets left to claim.',
+    }[body.error] ?? 'That did not work.');
+  };
+  $('cancel').onclick = async () => {
+    if (!last) return;
+    const res = await send(`/api/holds/${last.holdId}`, null, 'DELETE');
+    say(res.ok ? 'Your tickets are back on sale.' : 'Too late to cancel.');
   };
   $('pay').onclick = async () => {
     if (!last) return;
-    const res = await send(`/api/holds/${last.holdId}/payment`, {}, last.headers);
-    if (!res.ok) return $('message').textContent = 'That claim has ended.';
+    const res = await send(`/api/holds/${last.holdId}/payment`);
+    if (!res.ok) return say('That claim has ended.');
     const { intentId } = await res.json();
     // Approve the payment with the local stand-in for Stripe.
     const approved = await fetch(`http://localhost:12111/v1/payment_intents/${intentId}/confirm`, { method: 'POST' })
       .catch(() => ({}));
-    $('message').textContent = approved.ok ? `Payment approved for tickets ${last.ticketNumbers.join(' and ')}.`
-      : `Approve ${intentId} with the Stripe CLI to finish.`;
+    say(approved.ok ? `Payment approved for ${last.ticketNumbers.join(' and ')}.`
+      : `Approve ${intentId} with the Stripe CLI to finish.`);
   };
+
+  async function showPlace() {
+    const res = await fetch(`/api/drops/${current()}/entry`);
+    entry = res.ok ? await res.json() : undefined;
+    const seconds = Math.max(0, Math.round((new Date(entry?.turnEndsAt) - Date.now()) / 1000));
+    $('place').textContent = !entry ? '' : {
+      waiting: entry.position ? `You are number ${entry.position} in line.` : 'You are in. Places are drawn when the drop opens.',
+      open: `It is your turn. Claim within ${seconds} seconds.`,
+      missed: 'You missed your turn. Join again to go to the back.',
+      claimed: 'You used your turn.',
+      sold_out: 'Sold out.',
+    }[entry.status];
+  }
 
   async function refresh() {
     if (current()) {
+      await showPlace();
       const res = await fetch(`/api/drops/${encodeURIComponent(current())}/tickets`);
       const tickets = res.ok ? await res.json() : [];
       const count = (status) => tickets.filter((t) => t.status === status).length;
@@ -61,8 +103,8 @@
         return cell;
       }));
     }
-    setTimeout(refresh, 500);
+    setTimeout(refresh, 1000);
   }
-  refresh();
+  fetch('/api/session').then((res) => res.ok || newBuyer()).then(refresh);
 </script>
 </html>

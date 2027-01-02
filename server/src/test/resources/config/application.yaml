@@ -1,0 +1,8 @@
+# Tests send everything from one address, and don't wait longer than they have to.
+evendrop:
+  waiting-room:
+    draw-delay: 0s
+  rate-limit:
+    per-account: 1000000
+    per-address: 1000000
+    sign-in-per-address: 1000000

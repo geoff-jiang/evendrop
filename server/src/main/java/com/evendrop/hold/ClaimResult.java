@@ -18,6 +18,10 @@ public sealed interface ClaimResult {
     record LimitReached(int owned) implements ClaimResult {
     }
 
+    /** The drop has a waiting room, and this account may not take that many tickets now. */
+    record NotYourTurn() implements ClaimResult {
+    }
+
     /** Tickets exist, but other buyers kept them locked through every attempt. */
     record Busy() implements ClaimResult {
     }

@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 log=/tmp/evendrop-checkout.log
-docker compose up -d --wait app-1 app-2 worker
+. load/prepare.sh
 docker compose run --rm -T k6 run --quiet /load/checkout.js > "$log" 2>&1 &
 load=$!
 sold() {
