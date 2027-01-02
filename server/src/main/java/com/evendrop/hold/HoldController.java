@@ -1,6 +1,7 @@
 package com.evendrop.hold;
 
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import com.evendrop.hold.ClaimResult.Busy;
@@ -8,13 +9,17 @@ import com.evendrop.hold.ClaimResult.Held;
 import com.evendrop.hold.ClaimResult.LimitReached;
 import com.evendrop.hold.ClaimResult.NoSuchDrop;
 import com.evendrop.hold.ClaimResult.NotEnough;
+import com.evendrop.hold.HoldRepository.ExpiredHold;
 import com.evendrop.hold.HoldRepository.HoldView;
+import com.evendrop.payment.PaymentMessage;
+import com.evendrop.payment.PaymentQueue;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -36,10 +41,12 @@ class HoldController {
 
     private final HoldService service;
     private final HoldRepository holds;
+    private final PaymentQueue queue;
 
-    HoldController(HoldService service, HoldRepository holds) {
+    HoldController(HoldService service, HoldRepository holds, PaymentQueue queue) {
         this.service = service;
         this.holds = holds;
+        this.queue = queue;
     }
 
     @PostMapping("/drops/{dropId}/holds")
@@ -62,5 +69,19 @@ class HoldController {
     HoldView get(@PathVariable UUID holdId, @RequestHeader(ACCOUNT) UUID accountId) {
         return holds.find(holdId, accountId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    /** Lets a buyer change their mind. Once the payment is being taken, it is too late. */
+    @DeleteMapping("/holds/{holdId}")
+    ResponseEntity<?> cancel(@PathVariable UUID holdId, @RequestHeader(ACCOUNT) UUID accountId) {
+        Optional<ExpiredHold> ended = holds.cancel(holdId, accountId);
+        if (ended.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", "hold_not_active"));
+        }
+        // The buyer may have reserved money already, so ask the worker to release it.
+        if (ended.get().paymentIntentId() != null) {
+            queue.send(new PaymentMessage(ended.get().paymentIntentId(), false));
+        }
+        return ResponseEntity.noContent().build();
     }
 }
